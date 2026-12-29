@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="project_proj.xsd">
+  <SchemaVersion>1.1</SchemaVersion>
+  <Header>### uVision Project, (C) Keil Software</Header>
+  <Targets><Target>
+    <TargetName>V2_AUTO</TargetName><ToolsetNumber>0x0</ToolsetNumber><ToolsetName>MCS-51</ToolsetName>
+    <TargetOption>
+      <TargetCommonOption>
+        <Device>80C51FA</Device><Vendor>Intel</Vendor>
+        <Cpu>IRAM(0-0xFF) CLOCK(11059200)</Cpu>
+        <OutputDirectory>..\build\</OutputDirectory><OutputName>V2_AUTO</OutputName>
+        <CreateExecutable>1</CreateExecutable><CreateHexFile>1</CreateHexFile>
+        <DebugInformation>1</DebugInformation><ListingPath>..\build\</ListingPath>
+      </TargetCommonOption>
+      <DllOption><SimDllName>S8051.DLL</SimDllName><SimDlgDll>DP51.DLL</SimDlgDll><SimDlgDllArguments>-p51R</SimDlgDllArguments></DllOption>
+      <DebugOption><Simulator><UseSimulator>1</UseSimulator><LoadApplicationAtStartup>1</LoadApplicationAtStartup><RunToMain>0</RunToMain></Simulator></DebugOption>
+      <Target51><Ax51><UseMpl>0</UseMpl><UseStandard>1</UseStandard></Ax51></Target51>
+    </TargetOption>
+    <Groups>
+      <Group>
+        <GroupName>00 Entry</GroupName>
+        <Files>
+          <File>
+            <FileName>V2_AUTO.a51</FileName>
+            <FileType>2</FileType>
+            <FilePath>.\V2_AUTO.a51</FilePath>
+          </File>
+        </Files>
+      </Group>
+      <Group>
+        <GroupName>A1 Shared - Timer Motion Menu</GroupName>
+        <Files>
+          <File>
+            <FileName>core.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\core.inc</FilePath>
+          </File>
+          <File>
+            <FileName>motion.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\motion.inc</FilePath>
+          </File>
+          <File>
+            <FileName>menu.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\menu.inc</FilePath>
+          </File>
+        </Files>
+      </Group>
+      <Group>
+        <GroupName>B1 Shared - Keys LCD Clock</GroupName>
+        <Files>
+          <File>
+            <FileName>keyboard.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\keyboard.inc</FilePath>
+          </File>
+          <File>
+            <FileName>screen.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\screen.inc</FilePath>
+          </File>
+          <File>
+            <FileName>rtc.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\rtc.inc</FilePath>
+          </File>
+        </Files>
+      </Group>
+      <Group>
+        <GroupName>B2 Auto - Teach Dial Alarm EEPROM</GroupName>
+        <Files>
+          <File>
+            <FileName>teach.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\teach.inc</FilePath>
+          </File>
+          <File>
+            <FileName>dial.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\dial.inc</FilePath>
+          </File>
+          <File>
+            <FileName>alarm.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\alarm.inc</FilePath>
+          </File>
+          <File>
+            <FileName>ee.inc</FileName>
+            <FileType>5</FileType>
+            <FilePath>.\ee.inc</FilePath>
+          </File>
+        </Files>
+      </Group>
+    </Groups>
+  </Target></Targets>
+</Project>

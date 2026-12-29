@@ -1,0 +1,198 @@
+P4      DATA 0C0H
+AUXR    DATA 08EH
+P0M1    DATA 093H
+P0M0    DATA 094H
+P2M1    DATA 095H
+P2M0    DATA 096H
+P3M1    DATA 0B1H
+P3M0    DATA 0B2H
+P4M1    DATA 0B3H
+P4M0    DATA 0B4H
+LCD_RS  BIT 0C2H
+LCD_RW  BIT 0C1H
+LCD_EN  BIT 0B7H
+SEG_OE  BIT 0C5H
+RTC_CE  BIT 0C4H
+RTC_IO  BIT 0A2H
+RTC_CLK BIT 0A1H
+; Bit flags share byte 20H
+KEY_DUE BIT 00H
+LCD_DUE BIT 01H
+NEG_DIR BIT 02H
+EDITING BIT 03H
+TIME_OK BIT 04H
+; Motor state 0=stop, 1=run, 2=home, 3=settling, 4=relative. Position is signed, little endian.
+MSTATE  DATA 30H
+PHASE   DATA 31H
+GEAR    DATA 32H
+VELOCITY DATA 33H
+SETPOINT DATA 34H
+POS0    DATA 35H
+POS1    DATA 36H
+POS2    DATA 37H
+POS3    DATA 38H
+KEYDIV  DATA 39H
+LCDDIV  DATA 3AH
+CAND    DATA 3BH
+STABLE  DATA 3CH
+SAMPLES DATA 3DH
+FIELD   DATA 3EH
+WAITDIV DATA 3FH    ; elapsed milliseconds of the current tenth, independent of LCD
+; Current and edit buffers contain binary (not BCD) HH, MM, SS
+NOWH    DATA 40H
+NOWM    DATA 41H
+NOWS    DATA 42H
+EDH     DATA 43H
+EDM     DATA 44H
+EDS     DATA 45H
+
+; 20H flags 0..4 are shared with the first firmware.
+FINISHED BIT 05H
+PAUSED   BIT 06H
+REV_REQ  BIT 07H
+; PAGE_ID selects one of three applications. MODE is local to the page.
+MODE     DATA 46H
+LIMIT_L  DATA 47H
+LIMIT_H  DATA 48H
+ACC_L    DATA 49H
+ACC_H    DATA 4AH
+RAMPDIV  DATA 4BH
+DWELL    DATA 4CH
+BUZZ_MS  DATA 4DH
+ANGLE_L  DATA 4EH
+ANGLE_H  DATA 4FH
+ROUND_L  DATA 50H
+ROUND_H  DATA 51H
+TEMP_L   DATA 52H
+TEMP_H   DATA 53H
+KEYCODE  DATA 54H
+PAGE_ID  DATA 2FH
+PREV_RUN DATA 2EH
+CLEAR_GFX BIT 0DH
+; 55H..6FH and upper indirectly addressed RAM are application scratch.
+BEEP_PIN BIT 096H
+
+CSEG AT 0000H
+    LJMP RESET
+CSEG AT 000BH
+    LJMP TICK
+CSEG AT 0030H
+RESET:
+    CLR EA
+    MOV SP,#6FH
+    MOV PSW,#0
+    MOV R0,#20H
+    CLR A
+CLEAR_RAM:
+    MOV @R0,A
+    INC R0
+    CJNE R0,#70H,CLEAR_RAM
+    CLR LCD_EN             ; leave LCD read mode before enabling bus drivers
+    CLR LCD_RW
+    SETB SEG_OE
+    ORL P2,#0F0H          ; release all motor coils before configuring pins
+    MOV P0M1,#0
+    MOV P0M0,#0FFH        ; LCD write-only bus, push-pull
+    ANL P2M1,#09H
+    ANL P2M0,#09H         ; quasi-bidirectional for RTC I/O
+    ANL P3M1,#03H
+    ANL P3M0,#03H
+    ANL P4M1,#0C9H
+    ANL P4M0,#0C9H
+    ORL P3,#07CH
+    CLR RTC_CE
+    CLR RTC_CLK
+    SETB RTC_IO
+    CLR LCD_RS
+    MOV GEAR,#2
+    MOV ROUND_H,#16         ; 4096 half-steps/rev until calibrated
+    SETB BEEP_PIN
+    LCALL SET_SPEED
+    LCALL LCD_INIT
+    LCALL APP_INIT
+    SETB LCD_DUE
+    ORL AUXR,#80H
+    ANL TMOD,#0F0H
+    MOV TL0,#0CDH
+    MOV TH0,#0D4H
+    CLR TF0
+    SETB ET0
+    SETB TR0
+    SETB EA
+MAIN_LOOP:
+    LCALL APP_SERVICE
+    JBC KEY_DUE,DO_KEYS
+    JBC LCD_DUE,DO_DISPLAY
+    SJMP MAIN_LOOP
+DO_KEYS:
+    LCALL KEY_SCAN
+    LCALL KEY_FILTER
+    JZ MAIN_LOOP
+    LCALL COMMAND
+    SETB LCD_DUE
+    SJMP MAIN_LOOP
+DO_DISPLAY:
+    LCALL RTC_READ_TIME
+    LCALL APP_REFRESH
+    LCALL DISPLAY
+    SJMP MAIN_LOOP
+
+; Bank 1, with foreground B, PSW, ACC and DPTR preserved across every tick.
+TICK:
+    PUSH PSW
+    PUSH ACC
+    PUSH B
+    PUSH DPL
+    PUSH DPH
+    MOV PSW,#08H
+IF EDITION = 2
+    MOV A,BUZZ_MS
+    JZ TICK_KEYS
+    DJNZ BUZZ_MS,TICK_KEYS
+    SETB BEEP_PIN
+ENDIF
+TICK_KEYS:
+    INC KEYDIV
+    MOV A,KEYDIV
+    CJNE A,#5,TICK_LCD
+    MOV KEYDIV,#0
+    SETB KEY_DUE
+TICK_LCD:
+    INC LCDDIV
+    MOV A,LCDDIV
+    CJNE A,#100,TICK_TIMES
+    MOV LCDDIV,#0
+    SETB LCD_DUE
+TICK_TIMES:
+    JB PAUSED,TICK_MOTOR
+    INC WAITDIV
+    MOV A,WAITDIV
+    CJNE A,#100,TICK_MOTOR
+    MOV WAITDIV,#0
+IF EDITION = 2
+    MOV A,PAGE_ID
+    CJNE A,#1,TICK_GAP_END
+    MOV A,MODE
+    CJNE A,#1,TICK_GAP_END
+    MOV A,MSTATE
+    JNZ TICK_GAP_END
+    MOV A,CLIP_COUNT
+    JZ TICK_GAP_END
+    ; Saturate the inter-segment wait at 255 tenths.
+    INC GAP_TICKS
+    MOV A,GAP_TICKS
+    JNZ TICK_GAP_END
+    DEC GAP_TICKS
+TICK_GAP_END:
+ENDIF
+    MOV A,DWELL
+    JZ TICK_MOTOR
+    DEC DWELL
+TICK_MOTOR:
+    LCALL MOTION_TICK
+    POP DPH
+    POP DPL
+    POP B
+    POP ACC
+    POP PSW
+    RETI

@@ -1,0 +1,110 @@
+; AT24C02. One aligned eight-byte page. Every byte requires an ACK.
+EE_SDA BIT 0CCH
+EE_SCL BIT 0CDH
+EE_DELAY:
+    MOV R7,#24
+    DJNZ R7,$
+    RET
+EE_HIGH:
+    SETB EE_SCL
+    SJMP EE_DELAY
+EE_LOW:
+    CLR EE_SCL
+    SJMP EE_DELAY
+EE_STOP:
+    CLR EE_SDA
+    LCALL EE_HIGH
+    SETB EE_SDA
+    SJMP EE_DELAY
+EE_START:
+    SETB EE_SDA
+    LCALL EE_HIGH
+    CLR EE_SDA
+    LCALL EE_DELAY
+    LCALL EE_LOW
+    RET
+EE_TX:
+    MOV R6,#8
+EE_TX_BIT:
+    RLC A
+    MOV EE_SDA,C
+    LCALL EE_DELAY
+    LCALL EE_HIGH
+    LCALL EE_LOW
+    DJNZ R6,EE_TX_BIT
+    SETB EE_SDA
+    LCALL EE_DELAY
+    LCALL EE_HIGH
+    MOV C,EE_SDA
+    LJMP EE_LOW
+EE_ADDR:
+    LCALL EE_START
+    MOV A,#0A0H
+    LCALL EE_TX
+    JC EE_RET
+    MOV A,EE_PTR
+
+    LJMP EE_TX
+EE_RET:
+    RET
+EE_STORE:
+    LCALL EE_ADDR
+    JC EE_BAD
+    MOV R0,EE_PTR
+    MOV A,EE_PTR
+    CJNE A,#0E0H,EE_SRC
+    MOV R0,#AL_H
+EE_SRC:
+
+    MOV R2,#8
+EE_PUT:
+    MOV A,@R0
+    LCALL EE_TX
+    JC EE_BAD
+    INC R0
+    DJNZ R2,EE_PUT
+    LCALL EE_STOP
+    ; Two long ST7920 waits cover a complete EEPROM page write.
+    LCALL LCD_LONG
+    LCALL LCD_LONG
+    ; Fall through to read back the stored page into a separate buffer.
+EE_FETCH:
+    LCALL EE_ADDR
+    JC EE_BAD
+    LCALL EE_START
+    MOV A,#0A1H
+    LCALL EE_TX
+    JC EE_BAD
+    MOV R0,EE_DEST
+
+    MOV R2,#8
+EE_GET:
+    MOV R6,#8
+EE_GET_BIT:
+    LCALL EE_HIGH
+    MOV C,EE_SDA
+    RLC A
+    LCALL EE_LOW
+    DJNZ R6,EE_GET_BIT
+    MOV @R0,A
+    INC R0
+    MOV A,R2
+    CJNE A,#1,EE_ACK
+    SETB C
+    SJMP EE_REPLY
+EE_ACK:
+    CLR C
+EE_REPLY:
+    MOV EE_SDA,C
+    LCALL EE_DELAY
+    LCALL EE_HIGH
+    LCALL EE_LOW
+    SETB EE_SDA
+    DJNZ R2,EE_GET
+    LCALL EE_STOP
+    CLR C
+    RET
+EE_BAD:
+    LCALL EE_STOP
+    SETB C
+    RET

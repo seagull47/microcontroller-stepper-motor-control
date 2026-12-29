@@ -1,0 +1,82 @@
+; Wrapped mechanical command position in half-steps. Called only from T0.
+ANGLE_STEP:
+    JB NEG_DIR,ANGLE_BACK
+    INC ANGLE_L
+    MOV A,ANGLE_L
+    JNZ ANGLE_COMPARE
+    INC ANGLE_H
+ANGLE_COMPARE:
+    CJNE A,ROUND_L,ANGLE_END
+    MOV A,ANGLE_H
+    CJNE A,ROUND_H,ANGLE_END
+    MOV ANGLE_L,#0
+    MOV ANGLE_H,#0
+ANGLE_END:
+    RET
+ANGLE_BACK:
+    MOV A,ANGLE_L
+    ORL A,ANGLE_H
+    JNZ ANGLE_DEC
+    MOV ANGLE_L,ROUND_L
+    MOV ANGLE_H,ROUND_H
+ANGLE_DEC:
+    MOV A,ANGLE_L
+    JNZ ANGLE_DEC_L
+    DEC ANGLE_H
+ANGLE_DEC_L:
+    DEC ANGLE_L
+    RET
+
+; Round 360 * phase / steps_per_turn in 360 small additions,
+; avoiding a 24-bit intermediate. The coherent snapshot takes two MOVs.
+SHOW_ANGLE:
+    MOV R6,#2
+    MOV R7,#104
+    LCALL SCALE_POS
+    LJMP LCD_THREE
+SCALE_POS:
+    CLR ET0
+    MOV R2,ANGLE_L
+    MOV R3,ANGLE_H
+    SETB ET0
+    MOV TEMP_L,#0
+    MOV TEMP_H,#0
+    MOV A,ROUND_H
+    CLR C
+    RRC A
+    MOV R5,A
+    MOV A,ROUND_L
+    RRC A
+    MOV R4,A
+ANGLE_LOOP:
+    MOV A,R4
+    ADD A,R2
+    MOV R4,A
+    MOV A,R5
+    ADDC A,R3
+    MOV R5,A
+    CLR C
+    MOV A,R4
+    SUBB A,ROUND_L
+    MOV R1,A
+    MOV A,R5
+    SUBB A,ROUND_H
+    JC ANGLE_NEXT
+    MOV R5,A
+    MOV A,R1
+    MOV R4,A
+    INC TEMP_L
+    MOV A,TEMP_L
+    JNZ ANGLE_NEXT
+    INC TEMP_H
+ANGLE_NEXT:
+    DJNZ R7,ANGLE_LOOP
+    DJNZ R6,ANGLE_LOOP
+    MOV A,TEMP_H
+    JZ ANGLE_PRINT
+    MOV A,TEMP_L
+    CJNE A,#104,ANGLE_PRINT
+    MOV TEMP_H,#0
+    MOV TEMP_L,#0
+ANGLE_PRINT:
+    RET

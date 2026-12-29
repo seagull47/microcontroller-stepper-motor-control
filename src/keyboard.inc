@@ -1,0 +1,198 @@
+; Release all columns. With both rows released, S12..14 go directly to GND.
+; Drive one ROW low at a time. Never drive a push-pull high into a closed key.
+KEY_SCAN:
+    ORL P3,#7CH
+    NOP
+    NOP
+    JNB P3.4,KEY_STOP
+    JNB P3.3,KEY_SAVE
+    JNB P3.2,KEY_CANCEL
+    CLR P3.5
+    NOP
+    NOP
+    MOV A,P3
+    SETB P3.5
+    ANL A,#1CH
+    MOV R2,#6
+    CJNE A,#1CH,DECODE_COL
+    CLR P3.6
+    NOP
+    NOP
+    MOV A,P3
+    SETB P3.6
+    ANL A,#1CH
+    MOV R2,#9
+DECODE_COL:
+    CJNE A,#0CH,COL2
+    MOV A,R2
+    RET
+COL2:
+    INC R2
+    CJNE A,#14H,COL3
+    MOV A,R2
+    RET
+COL3:
+    INC R2
+    CJNE A,#18H,KEY_NONE
+    MOV A,R2
+    RET
+KEY_NONE:
+    CLR A
+    RET
+KEY_STOP:
+    MOV A,#12
+    RET
+KEY_SAVE:
+    MOV A,#13
+    RET
+KEY_CANCEL:
+    MOV A,#14
+    RET
+; One event when three consecutive 5 ms samples agree. Holds do not repeat.
+KEY_FILTER:
+    CJNE A,CAND,NEW_CAND
+    MOV A,SAMPLES
+    CJNE A,#3,FILTER_NEXT
+    SJMP KEY_NONE
+NEW_CAND:
+    MOV CAND,A
+    MOV SAMPLES,#1
+    SJMP KEY_NONE
+FILTER_NEXT:
+    INC SAMPLES
+    MOV A,SAMPLES
+    CJNE A,#3,KEY_NONE
+    MOV A,CAND
+    CJNE A,STABLE,FILTER_EVENT
+    SJMP KEY_NONE
+FILTER_EVENT:
+    JZ FILTER_ACCEPT
+    CJNE A,#12,FILTER_FRESH
+    SJMP FILTER_ACCEPT
+FILTER_FRESH:
+    ; After any command require a full release; STOP can always preempt.
+    ; Releasing STOP while START remains held cannot restart the motor.
+    MOV A,STABLE
+    JNZ KEY_NONE
+    MOV A,CAND
+FILTER_ACCEPT:
+    MOV STABLE,A
+    RET
+
+COMMAND:
+    MOV KEYCODE,A
+    CJNE A,#12,CMD_OTHER
+    CLR ET0
+    MOV PREV_RUN,MSTATE
+    LCALL STOP_NOW
+    LCALL APP_CANCEL
+    SETB ET0
+    RET
+CMD_OTHER:
+    MOV A,PAGE_ID
+    JNZ KEY_IN_PAGE
+    LJMP MENU_SELECT
+KEY_IN_PAGE:
+    MOV A,KEYCODE
+    JB EDITING,EDIT_KEYS
+    CJNE A,#11,APP_KEY
+IF EDITION = 2
+    MOV A,PAGE_ID
+    CJNE A,#3,CLOCK_READY
+    MOV A,MODE
+    JNZ CLOCK_LOCKED
+CLOCK_READY:
+ENDIF
+    LCALL RTC_READ_TIME
+    MOV EDH,NOWH
+    MOV EDM,NOWM
+    MOV EDS,NOWS
+    MOV FIELD,#0
+    SETB EDITING
+CLOCK_LOCKED:
+    RET
+APP_KEY:
+    LJMP APP_COMMAND
+; Common manual mode. Motor state is published only after initialization.
+MANUAL:
+    MOV A,KEYCODE
+    CJNE A,#6,MANUAL_DIR
+    MOV A,MSTATE
+    JNZ KEY_RETURN
+    LJMP RUN_FREE
+MANUAL_DIR:
+    CJNE A,#7,MANUAL_HOME
+    CLR ET0
+    MOV A,MSTATE
+    JZ FLIP_DIR
+    CJNE A,#1,DIR_EXIT
+    CPL REV_REQ
+    SJMP DIR_EXIT
+FLIP_DIR:
+    CPL NEG_DIR
+DIR_EXIT:
+    SETB ET0
+    RET
+MANUAL_HOME:
+    CJNE A,#8,MANUAL_SLOW
+    LJMP GO_HOME
+MANUAL_SLOW:
+    CJNE A,#9,MANUAL_FAST
+    MOV A,GEAR
+    CJNE A,#1,GEAR_DOWN
+    RET
+GEAR_DOWN:
+    DEC GEAR
+    LJMP SET_SPEED
+MANUAL_FAST:
+    CJNE A,#10,KEY_RETURN
+    MOV A,GEAR
+    CJNE A,#5,GEAR_UP
+KEY_RETURN:
+    RET
+GEAR_UP:
+    INC GEAR
+    LJMP SET_SPEED
+EDIT_KEYS:
+    CJNE A,#13,EDIT_CANCEL
+    LCALL RTC_SAVE
+    CLR EDITING
+    RET
+EDIT_CANCEL:
+    CJNE A,#14,EDIT_FIELD
+    CLR EDITING
+    RET
+EDIT_FIELD:
+    CJNE A,#11,EDIT_ADJUST
+    INC FIELD
+    MOV A,FIELD
+    CJNE A,#3,EDIT_RET
+    MOV FIELD,#0
+EDIT_RET:
+    RET
+EDIT_ADJUST:
+    MOV R3,A
+    MOV A,FIELD
+    ADD A,#EDH
+    MOV R0,A
+    MOV R2,#60
+    MOV A,FIELD
+    JNZ EDIT_LIMIT
+    MOV R2,#24
+EDIT_LIMIT:
+    MOV A,R3
+    CJNE A,#10,EDIT_MINUS
+    INC @R0
+    MOV A,@R0
+    CJNE A,02H,EDIT_RET
+    MOV @R0,#0
+    RET
+EDIT_MINUS:
+    CJNE A,#9,EDIT_RET
+    MOV A,@R0
+    JNZ EDIT_DEC
+    MOV A,R2
+    MOV @R0,A
+EDIT_DEC:
+    DEC @R0
+    RET
